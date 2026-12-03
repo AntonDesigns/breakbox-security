@@ -1,0 +1,58 @@
+// BreakBox. Written by Max-Anton Horvat. Complex Software Systems (S6).
+// Signature 0x4D414836 = "MAH6" in ASCII (my initials + semester 6). I wrote this.
+
+using System.Text.RegularExpressions;
+using Xunit;
+using BreakBox.Forge;
+
+namespace BreakBox.Forge.Tests;
+
+// The generator is the pure half of the forge: a seed in, vulnerable C + a build recipe out, with no
+// toolchain touched. These checks pin the three things the rest of Level 5 stands on: the flag is the
+// seed's own secret, the C really overflows into a win() that prints that flag, and the recipe says
+// "all mitigations off" so Phase 1 is a plain ret2win.
+public class VulnerableTargetGeneratorTests
+{
+    [Fact]
+    public void Flag_is_BR_wrapped_deterministic_and_seed_scoped()
+    {
+        var gen = new VulnerableTargetGenerator();
+
+        var first = gen.Generate("alpha").Flag;
+        var again = gen.Generate("alpha").Flag;
+        var other = gen.Generate("bravo").Flag;
+
+        Assert.Equal(first, again);                          // same seed, same flag
+        Assert.NotEqual(first, other);                       // the flag is the seed's own secret
+        Assert.Matches(new Regex(@"^BR\{[0-9a-f]{16}\}$"), first);
+    }
+
+    [Fact]
+    public void Code_overflows_a_fixed_buffer_into_a_win_that_prints_the_flag()
+    {
+        var target = new VulnerableTargetGenerator().Generate("alpha");
+
+        Assert.Contains("void win(", target.Code);
+        Assert.Contains(target.Flag, target.Code);                                   // win prints the flag
+        Assert.Contains($"char buf[{target.Recipe.BufferSize}]", target.Code);
+        Assert.Contains($"read(0, buf, {target.Recipe.ReadSize})", target.Code);     // the overflow
+        Assert.True(target.Recipe.ReadSize > target.Recipe.BufferSize,
+            "the read must be larger than the buffer, or nothing overflows");
+    }
+
+    [Fact]
+    public void Recipe_records_the_layout_and_the_mitigations_off_flags()
+    {
+        var recipe = new VulnerableTargetGenerator().Generate("alpha").Recipe;
+
+        Assert.Equal(64, recipe.BufferSize);
+        Assert.Equal(recipe.BufferSize + 8, recipe.ReturnOffset);   // buffer + the saved frame pointer
+        Assert.Equal("win", recipe.WinSymbol);
+
+        // Phase 1 is ret2win with every wall down; the recipe is the contract for that build.
+        Assert.Contains("-fno-stack-protector", recipe.CompileFlags);  // no canary
+        Assert.Contains("execstack", recipe.CompileFlags);             // stack executable
+        Assert.Contains("-no-pie", recipe.CompileFlags);               // win() at a fixed address
+        Assert.Contains("-static", recipe.CompileFlags);               // self-contained ELF
+    }
+}

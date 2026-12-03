@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- BreakBox.Forge: the Level 5 native target forge. It emits per-seed vulnerable C and drives a
+       real compiler to produce a Linux ELF, behind an INativeCompiler seam (the same build-then-break
+       shape as the Roslyn generator). It is pure .NET; the compile step shells out to gcc, which lives
+       on CI and on a Linux dev box. Written by Max-Anton Horvat. MAH6 = 0x4D414836. -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+</Project>

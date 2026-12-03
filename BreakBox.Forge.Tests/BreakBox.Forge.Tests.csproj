@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Tests for the Level 5 forge. The unit tests check the generated C and the recipe with no
+       toolchain; the integration tests (Trait "native") compile with real gcc and fire the ret2win
+       exploit, so they only run where gcc is present (a Linux dev box / CI). No Core or Generator
+       package reference, so this project restores without the GitHub Packages PAT.
+       Written by Max-Anton Horvat. MAH6 = 0x4D414836. -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="6.0.2" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <!-- the native integration tests need gcc + nm, so they skip where the toolchain is absent
+         (e.g. a Windows CI leg) and run on a Linux build host. -->
+    <PackageReference Include="Xunit.SkippableFact" Version="1.4.13" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BreakBox.Forge\BreakBox.Forge.csproj" />
+  </ItemGroup>
+
+</Project>
