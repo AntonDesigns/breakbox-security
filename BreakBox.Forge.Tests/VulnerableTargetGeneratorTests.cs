@@ -16,11 +16,9 @@ public class VulnerableTargetGeneratorTests
     [Fact]
     public void Flag_is_BR_wrapped_deterministic_and_seed_scoped()
     {
-        var gen = new VulnerableTargetGenerator();
-
-        var first = gen.Generate("alpha").Flag;
-        var again = gen.Generate("alpha").Flag;
-        var other = gen.Generate("bravo").Flag;
+        var first = VulnerableTargetGenerator.Generate("alpha").Flag;
+        var again = VulnerableTargetGenerator.Generate("alpha").Flag;
+        var other = VulnerableTargetGenerator.Generate("bravo").Flag;
 
         Assert.Equal(first, again);                          // same seed, same flag
         Assert.NotEqual(first, other);                       // the flag is the seed's own secret
@@ -30,7 +28,7 @@ public class VulnerableTargetGeneratorTests
     [Fact]
     public void Code_overflows_a_fixed_buffer_into_a_win_that_prints_the_flag()
     {
-        var target = new VulnerableTargetGenerator().Generate("alpha");
+        var target = VulnerableTargetGenerator.Generate("alpha");
 
         Assert.Contains("void win(", target.Code);
         Assert.Contains(target.Flag, target.Code);                                   // win prints the flag
@@ -43,7 +41,7 @@ public class VulnerableTargetGeneratorTests
     [Fact]
     public void Recipe_records_the_layout_and_the_mitigations_off_flags()
     {
-        var recipe = new VulnerableTargetGenerator().Generate("alpha").Recipe;
+        var recipe = VulnerableTargetGenerator.Generate("alpha").Recipe;
 
         Assert.Equal(64, recipe.BufferSize);
         Assert.Equal(recipe.BufferSize + 8, recipe.ReturnOffset);   // buffer + the saved frame pointer

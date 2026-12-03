@@ -8,23 +8,13 @@ namespace BreakBox.Forge;
 // the flag, the ELF, the win() address and the offset to the saved return address.
 public sealed class TargetForge
 {
-    private readonly VulnerableTargetGenerator _generator;
     private readonly INativeCompiler _compiler;
 
-    public TargetForge(INativeCompiler compiler)
-        : this(new VulnerableTargetGenerator(), compiler)
-    {
-    }
-
-    public TargetForge(VulnerableTargetGenerator generator, INativeCompiler compiler)
-    {
-        _generator = generator;
-        _compiler = compiler;
-    }
+    public TargetForge(INativeCompiler compiler) => _compiler = compiler;
 
     public ForgedTarget Build(string seed, string outputDir)
     {
-        var target = _generator.Generate(seed);
+        var target = VulnerableTargetGenerator.Generate(seed);
         var compiled = _compiler.Compile(target, outputDir);
         return new ForgedTarget(
             seed,

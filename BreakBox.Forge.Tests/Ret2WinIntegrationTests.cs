@@ -9,14 +9,19 @@ namespace BreakBox.Forge.Tests;
 
 // The honest proof of Phase 1: the forge compiles a real Linux ELF with real gcc, and the exact
 // ret2win payload the recipe describes makes that ELF print its seed's flag, while a benign line does
-// not. These run only where gcc + nm exist (a Linux build host), so they skip elsewhere.
+// not. The flags here are Linux-ELF only (-z execstack, -no-pie, -static), so these run only on a Linux
+// host with gcc + nm and skip everywhere else; on Windows a MinGW gcc would be present but its linker
+// rejects these flags, so the OS check, not a "is gcc here" check, is what must gate them.
 public class Ret2WinIntegrationTests
 {
+    private static bool NativeHostReady() =>
+        OperatingSystem.IsLinux() && NativeTools.Available("gcc", "nm");
+
     [SkippableFact]
     [Trait("native", "gcc")]
     public void Ret2win_payload_makes_the_target_print_its_flag()
     {
-        Skip.IfNot(NativeTools.Available("gcc", "nm"), "needs gcc + nm (a Linux build host)");
+        Skip.IfNot(NativeHostReady(), "needs a Linux host with gcc + nm");
         using var work = new TempDir();
 
         var forged = new TargetForge(new GccCompiler()).Build("seed-ret2win", work.Root);
@@ -32,7 +37,7 @@ public class Ret2WinIntegrationTests
     [Trait("native", "gcc")]
     public void Each_seed_forges_its_own_flag_both_reachable_by_ret2win()
     {
-        Skip.IfNot(NativeTools.Available("gcc", "nm"), "needs gcc + nm (a Linux build host)");
+        Skip.IfNot(NativeHostReady(), "needs a Linux host with gcc + nm");
         using var work = new TempDir();
         var forge = new TargetForge(new GccCompiler());
 

@@ -2,6 +2,7 @@
 // Signature 0x4D414836 = "MAH6" in ASCII (my initials + semester 6). I wrote this.
 
 using System.Diagnostics;
+using BreakBox.Forge;
 
 namespace BreakBox.Forge.Tests;
 
@@ -43,5 +44,40 @@ internal static class NativeTools
         {
             return false;
         }
+    }
+}
+
+// Stands in for the real process runner so the compiler wrapper's logic (the flags it passes, how it
+// reads nm) can be driven on any host, Windows CI included, without a gcc on PATH. It answers from a
+// per-program script and records every call so a test can assert on what gcc was asked to do.
+internal sealed class FakeProcessRunner : IProcessRunner
+{
+    private readonly Func<string, IReadOnlyList<string>, ProcessOutcome> _respond;
+
+    public List<(string File, IReadOnlyList<string> Args)> Calls { get; } = [];
+
+    public FakeProcessRunner(Func<string, IReadOnlyList<string>, ProcessOutcome> respond) => _respond = respond;
+
+    public ProcessOutcome Run(string file, IReadOnlyList<string> args)
+    {
+        Calls.Add((file, args));
+        return _respond(file, args);
+    }
+}
+
+// A compiler that skips the toolchain and hands back a fixed result, so the end-to-end forge logic can
+// be tested on any host. It remembers the output directory it was asked to build into.
+internal sealed class StubCompiler : INativeCompiler
+{
+    private readonly CompiledTarget _result;
+
+    public string? LastOutputDir { get; private set; }
+
+    public StubCompiler(CompiledTarget result) => _result = result;
+
+    public CompiledTarget Compile(VulnerableTarget target, string outputDir)
+    {
+        LastOutputDir = outputDir;
+        return _result;
     }
 }

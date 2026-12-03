@@ -7,9 +7,10 @@ using System.Text;
 namespace BreakBox.Forge;
 
 // The pure half of the forge: a seed goes in, vulnerable C plus a build recipe come out, with no
-// toolchain touched. Phase 1 is a plain ret2win, so the layout is fixed and every mitigation is off;
-// the only thing the seed changes is the flag, which is that seed's own secret.
-public sealed class VulnerableTargetGenerator
+// toolchain touched. It holds no state, so it is a static helper. Phase 1 is a plain ret2win, so the
+// layout is fixed and every mitigation is off; the only thing the seed changes is the flag, which is
+// that seed's own secret.
+public static class VulnerableTargetGenerator
 {
     private const int BufferSize = 64;
     private const int ReadSize = 256;            // deliberately larger than the buffer, so the read overflows
@@ -20,7 +21,7 @@ public sealed class VulnerableTargetGenerator
     private static readonly string[] Phase1Flags =
         ["-O0", "-fno-stack-protector", "-z", "execstack", "-no-pie", "-static"];
 
-    public VulnerableTarget Generate(string seed)
+    public static VulnerableTarget Generate(string seed)
     {
         var flag = FlagFor(seed);
         var recipe = new ForgeRecipe(BufferSize, ReadSize, BufferSize + 8, WinSymbol, Phase1Flags);
