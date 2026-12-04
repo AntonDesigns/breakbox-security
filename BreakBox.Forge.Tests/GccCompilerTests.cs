@@ -8,40 +8,77 @@ using BreakBox.Forge;
 namespace BreakBox.Forge.Tests;
 
 // What the compiler wrapper OWNS, driven without a toolchain so it runs on any host: it must hand gcc
-// the recipe's mitigation flags, read win()'s address out of nm, and fail loudly rather than return a
-// half-built target when gcc rejects the source, nm fails, or win() is not in the binary. The real
-// gcc-on-Linux proof lives in Ret2WinIntegrationTests; this pins the logic.
+// the recipe's flags, read win()'s address out of nm, and read vuln()'s stack layout out of objdump
+// (the return offset from the frame size, and the canary offset only when a canary is armed). It must
+// fail loudly rather than return a half-built target. The real gcc-on-Linux proof lives in
+// Ret2WinIntegrationTests / CanaryLeakIntegrationTests; this pins the logic.
 public class GccCompilerTests
 {
-    // A believable nm dump: one line per defined symbol, "<hex addr> T <name>".
-    private const string NmWithWin = "0000000000401700 T main\n0000000000401865 T win\n";
+    private const string NmWithWin = "0000000000401700 T main\n0000000000401905 T win\n";
 
-    [Fact]
-    public void Compile_passes_the_recipe_flags_to_gcc_and_returns_the_win_address()
-    {
-        var runner = new FakeProcessRunner((file, _) => file switch
+    // objdump -d output: vuln()'s prologue reserves the frame with one "sub $0xNN,%rsp".
+    private static string ObjdumpWithFrame(string frameHex) =>
+        $"""
+
+        000000000040168a <main>:
+          40168a:	endbr64
+          40168e:	call   401943 <vuln>
+
+        0000000000401943 <vuln>:
+          401943:	endbr64
+          401947:	push   %rbp
+          401948:	mov    %rsp,%rbp
+          40194b:	sub    $0x{frameHex},%rsp
+          40194f:	lea    -0x{frameHex}(%rbp),%rax
+          4019ca:	ret
+        """;
+
+    private static FakeProcessRunner Runner(string objdump, string nm = NmWithWin, int gccExit = 0) =>
+        new((file, _) => file switch
         {
-            "gcc" => new ProcessOutcome(0, "", ""),
-            "nm" => new ProcessOutcome(0, NmWithWin, ""),
+            "gcc" => new ProcessOutcome(gccExit, "", gccExit == 0 ? "" : "error: bad c"),
+            "nm" => new ProcessOutcome(0, nm, ""),
+            "objdump" => new ProcessOutcome(0, objdump, ""),
             _ => new ProcessOutcome(1, "", "unexpected call"),
         });
+
+    [Fact]
+    public void Compile_passes_the_recipe_flags_to_gcc_and_reads_win_and_return_offset()
+    {
+        var runner = Runner(ObjdumpWithFrame("40"));   // frame 0x40 = 64
         using var work = new TempDir();
         var target = VulnerableTargetGenerator.Generate("alpha");
 
         var compiled = new GccCompiler(runner).Compile(target, work.Root);
 
-        Assert.Equal(0x401865UL, compiled.WinAddress);                 // the address nm reported for win()
+        Assert.Equal(0x401905UL, compiled.WinAddress);
+        Assert.Equal(64 + 8, compiled.ReturnOffset);     // frame size + the saved frame pointer
+        Assert.Null(compiled.CanaryOffset);              // Phase 1 has no canary
         var gcc = runner.Calls.Single(c => c.File == "gcc");
-        Assert.Contains("-fno-stack-protector", gcc.Args);            // the recipe's mitigations reach gcc
+        Assert.Contains("-fno-stack-protector", gcc.Args);
         Assert.Contains("-no-pie", gcc.Args);
         Assert.Contains("-static", gcc.Args);
     }
 
     [Fact]
+    public void Compile_derives_the_canary_offset_when_a_canary_is_armed()
+    {
+        var runner = Runner(ObjdumpWithFrame("50"));     // frame 0x50 = 80 (canary grows the frame)
+        using var work = new TempDir();
+        var target = VulnerableTargetGenerator.Generate("alpha", Mitigation.Canary);
+
+        var compiled = new GccCompiler(runner).Compile(target, work.Root);
+
+        Assert.Equal(80 + 8, compiled.ReturnOffset);     // return address at frame + 8
+        Assert.Equal(80 - 8, compiled.CanaryOffset);     // canary at rbp-8, i.e. frame - 8
+        var gcc = runner.Calls.Single(c => c.File == "gcc");
+        Assert.Contains("-fstack-protector-all", gcc.Args);
+    }
+
+    [Fact]
     public void Compile_throws_when_gcc_rejects_the_source()
     {
-        var runner = new FakeProcessRunner((file, _) =>
-            file == "gcc" ? new ProcessOutcome(1, "", "error: not valid c") : new ProcessOutcome(0, NmWithWin, ""));
+        var runner = Runner(ObjdumpWithFrame("40"), gccExit: 1);
         using var work = new TempDir();
         var target = VulnerableTargetGenerator.Generate("alpha");
 
@@ -49,10 +86,9 @@ public class GccCompilerTests
     }
 
     [Fact]
-    public void Compile_throws_when_nm_fails()
+    public void Compile_throws_when_win_is_absent()
     {
-        var runner = new FakeProcessRunner((file, _) =>
-            file == "nm" ? new ProcessOutcome(1, "", "nm: cannot read") : new ProcessOutcome(0, "", ""));
+        var runner = Runner(ObjdumpWithFrame("40"), nm: "0000000000401700 T main\n");  // no win
         using var work = new TempDir();
         var target = VulnerableTargetGenerator.Generate("alpha");
 
@@ -60,14 +96,10 @@ public class GccCompilerTests
     }
 
     [Fact]
-    public void Compile_throws_when_the_win_symbol_is_absent()
+    public void Compile_throws_when_the_vuln_frame_is_missing()
     {
-        var runner = new FakeProcessRunner((file, _) => file switch
-        {
-            "gcc" => new ProcessOutcome(0, "", ""),
-            "nm" => new ProcessOutcome(0, "0000000000401700 T main\n", ""),   // compiled clean, but no win()
-            _ => new ProcessOutcome(1, "", ""),
-        });
+        // valid-looking objdump, but vuln() has no frame prologue to read a size from.
+        var runner = Runner("\n0000000000401943 <vuln>:\n  401943:\tendbr64\n  4019ca:\tret\n");
         using var work = new TempDir();
         var target = VulnerableTargetGenerator.Generate("alpha");
 

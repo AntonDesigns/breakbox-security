@@ -44,10 +44,12 @@ public class VulnerableTargetGeneratorTests
         var recipe = VulnerableTargetGenerator.Generate("alpha").Recipe;
 
         Assert.Equal(64, recipe.BufferSize);
-        Assert.Equal(recipe.BufferSize + 8, recipe.ReturnOffset);   // buffer + the saved frame pointer
         Assert.Equal("win", recipe.WinSymbol);
+        Assert.Equal("vuln", recipe.VulnSymbol);
+        Assert.Equal(Mitigation.None, recipe.Mitigation);             // Phase 1 is the bottom rung
 
-        // Phase 1 is ret2win with every wall down; the recipe is the contract for that build.
+        // Phase 1 is ret2win with every wall down; the recipe is the contract for that build. The stack
+        // offsets are not here on purpose: the compiler reads them out of the real binary.
         Assert.Contains("-fno-stack-protector", recipe.CompileFlags);  // no canary
         Assert.Contains("execstack", recipe.CompileFlags);             // stack executable
         Assert.Contains("-no-pie", recipe.CompileFlags);               // win() at a fixed address

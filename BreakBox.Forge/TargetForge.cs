@@ -3,33 +3,39 @@
 
 namespace BreakBox.Forge;
 
-// The forge end to end: a seed in, a compiled, attackable target out. It generates the vulnerable C,
-// hands it to a compiler through the seam, and records everything the host and the exploit will need,
-// the flag, the ELF, the win() address and the offset to the saved return address.
+// The forge end to end: a seed and a mitigation rung in, a compiled, attackable target out. It generates
+// the vulnerable C, hands it to a compiler through the seam, and records everything the host and the
+// exploit will need: the flag, the ELF, the win() address, the offset to the saved return address, and
+// (from Phase 2 up) the offset to the canary the exploit must leak.
 public sealed class TargetForge
 {
     private readonly INativeCompiler _compiler;
 
     public TargetForge(INativeCompiler compiler) => _compiler = compiler;
 
-    public ForgedTarget Build(string seed, string outputDir)
+    public ForgedTarget Build(string seed, string outputDir, Mitigation mitigation = Mitigation.None)
     {
-        var target = VulnerableTargetGenerator.Generate(seed);
+        var target = VulnerableTargetGenerator.Generate(seed, mitigation);
         var compiled = _compiler.Compile(target, outputDir);
         return new ForgedTarget(
             seed,
             target.Flag,
             compiled.ElfPath,
             compiled.WinAddress,
-            target.Recipe.ReturnOffset);
+            compiled.ReturnOffset,
+            compiled.CanaryOffset,
+            mitigation);
     }
 }
 
 // A finished Level 5 target: the seed, its flag, the path to the ELF, the win() address to return to,
-// and the offset from the overflowed buffer to the saved return address.
+// the offset from the overflowed buffer to the saved return address, the offset to the canary (null
+// until a canary is armed), and which rung of the ladder was built.
 public sealed record ForgedTarget(
     string Seed,
     string Flag,
     string ElfPath,
     ulong WinAddress,
-    int ReturnOffset);
+    int ReturnOffset,
+    int? CanaryOffset,
+    Mitigation Mitigation);
