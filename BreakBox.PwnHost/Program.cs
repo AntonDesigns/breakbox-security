@@ -15,7 +15,7 @@ using BreakBox.Forge;
 var elfPath = args.Length > 0 ? args[0] : null;
 if (elfPath is null || !File.Exists(elfPath))
 {
-    Console.Error.WriteLine(
+    await Console.Error.WriteLineAsync(
         "usage: BreakBox.PwnHost <elf-path> [port]   (the ELF must exist and be the forged Level 5 target)");
     return 1;
 }

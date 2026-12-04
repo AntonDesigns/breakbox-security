@@ -79,6 +79,17 @@ public class NsjailHostTests
     }
 
     [Fact]
+    public void Parameterless_constructor_composes_without_a_sandbox_present()
+    {
+        // The deployable host (PwnHost) builds NsjailHost with no arguments, which wires the real
+        // SystemSandboxRunner. Constructing it must not touch the toolchain (nsjail is only spawned on Run),
+        // so this composes cleanly even on a host with no sandbox - which is what covers that wiring.
+        var host = new NsjailHost();
+
+        Assert.NotNull(host);
+    }
+
+    [Fact]
     public void The_default_policy_allows_exactly_the_forged_targets_syscalls_and_kills_the_rest()
     {
         var policy = NsjailOptions.Default.SeccompPolicy;

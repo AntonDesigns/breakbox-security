@@ -177,7 +177,7 @@ jobs:
             /d:sonar.token="$SONAR_TOKEN" \
             /d:sonar.cs.opencover.reportsPaths="**/coverage.opencover.xml" \
             /d:sonar.exclusions="docs/**" \
-            /d:sonar.coverage.exclusions="**/Program.cs,**/App.axaml.cs,**/MainWindow.axaml.cs"
+            /d:sonar.coverage.exclusions="**/Program.cs,**/App.axaml.cs,**/MainWindow.axaml.cs,**/*.g.cs"
           dotnet build BreakBox.Security.sln -c Release
           dotnet test BreakBox.Security.sln -c Release --no-build \
             --collect:"XPlat Code Coverage" --settings coverlet.runsettings

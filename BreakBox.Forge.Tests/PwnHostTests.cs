@@ -72,4 +72,33 @@ public class PwnHostTests
         cts.Cancel();
         await run;   // the server stops cleanly when cancelled
     }
+
+    [Fact]
+    public async Task Server_survives_a_connection_whose_run_throws_and_keeps_accepting()
+    {
+        // A hostile or broken connection (here the host itself blows up mid-run) must never take the whole
+        // server down: it drops that one connection and goes back to accepting. This drives the catch arm.
+        var server = new PwnServer(new ThrowingNativeHost(), "/forge/target");
+        using var cts = new CancellationTokenSource();
+        var listening = new TaskCompletionSource<int>();
+
+        var run = server.RunAsync(new IPEndPoint(IPAddress.Loopback, 0), cts.Token, port => listening.SetResult(port));
+        var port = await listening.Task;
+
+        using (var client = new TcpClient())
+        {
+            await client.ConnectAsync(IPAddress.Loopback, port);
+            using var stream = client.GetStream();
+            await stream.WriteAsync(new byte[] { 0x41, 0x42, 0x43 });
+            client.Client.Shutdown(SocketShutdown.Send);   // let the read complete so the run (and its throw) fires
+            var back = Pwn.ReadAll(stream, 2000);
+            Assert.Empty(back);                            // the server swallowed the throw and closed the socket
+        }
+
+        // the swallow kept the accept loop alive rather than faulting it out: the server task is still running
+        Assert.False(run.IsCompleted, "the server should still be accepting after one bad connection");
+
+        cts.Cancel();
+        await run;   // and it still stops cleanly when cancelled
+    }
 }

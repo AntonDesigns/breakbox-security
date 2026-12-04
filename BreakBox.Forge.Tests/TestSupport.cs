@@ -107,6 +107,14 @@ internal sealed class FakeNativeHost : INativeHost
     }
 }
 
+// Stands in for a host whose run blows up (a crashed target, a broken sandbox), so a test can prove the
+// server swallows one bad connection and keeps accepting instead of going down with it.
+internal sealed class ThrowingNativeHost : INativeHost
+{
+    public HostResult Run(string elfPath, byte[] stdin) =>
+        throw new InvalidOperationException("the target blew up");
+}
+
 // A compiler that skips the toolchain and hands back a fixed result, so the end-to-end forge logic can
 // be tested on any host. It remembers the output directory it was asked to build into.
 internal sealed class StubCompiler : INativeCompiler

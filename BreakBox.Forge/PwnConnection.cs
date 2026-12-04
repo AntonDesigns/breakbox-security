@@ -45,7 +45,7 @@ public sealed class PwnConnection
             var want = (int)Math.Min(chunk.Length, max - buffer.Length);
             var read = await input.ReadAsync(chunk.AsMemory(0, want), cancellationToken).ConfigureAwait(false);
             if (read == 0) break;
-            buffer.Write(chunk, 0, read);
+            await buffer.WriteAsync(chunk.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
         }
         return buffer.ToArray();
     }

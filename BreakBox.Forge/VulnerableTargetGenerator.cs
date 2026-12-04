@@ -130,8 +130,11 @@ public static class VulnerableTargetGenerator
     // planted at known symbols so the chain is guaranteed to exist whatever the libc build offers.
     private static string BuildNxCode(string flag, ForgeRecipe recipe)
     {
-        var magic1 = recipe.WinArgs![0];
-        var magic2 = recipe.WinArgs![1];
+        // By the NX rung the recipe always carries its two win arguments (Build sets them for every rung at
+        // or above Nx), so I assert that invariant once here instead of leaning on the null-forgiving operator.
+        var magics = recipe.WinArgs ?? throw new InvalidOperationException("an NX target must carry its win arguments");
+        var magic1 = magics[0];
+        var magic2 = magics[1];
         return $$"""
         #include <unistd.h>
         #include <stdio.h>
@@ -170,8 +173,11 @@ public static class VulnerableTargetGenerator
     // ROP chain. Leak -> compute -> ROP against a fully hardened binary.
     private static string BuildAslrPieCode(string flag, ForgeRecipe recipe)
     {
-        var magic1 = recipe.WinArgs![0];
-        var magic2 = recipe.WinArgs![1];
+        // Same invariant as the NX rung: an ASLR/PIE target is always built with its two win arguments, so I
+        // guard once rather than suppress nullability with the null-forgiving operator.
+        var magics = recipe.WinArgs ?? throw new InvalidOperationException("an ASLR/PIE target must carry its win arguments");
+        var magic1 = magics[0];
+        var magic2 = magics[1];
         return $$"""
         #include <unistd.h>
         #include <stdio.h>

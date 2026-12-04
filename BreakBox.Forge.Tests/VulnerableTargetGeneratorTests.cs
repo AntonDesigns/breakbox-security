@@ -13,6 +13,10 @@ namespace BreakBox.Forge.Tests;
 // "all mitigations off" so Phase 1 is a plain ret2win.
 public class VulnerableTargetGeneratorTests
 {
+    // Hoisted so the Nx assertion does not allocate a fresh array on every call (CA1861); these are the
+    // two gadget symbols the ROP rung plants, in order.
+    private static readonly string[] ExpectedGadgetSymbols = ["gadget_pop_rdi", "gadget_pop_rsi"];
+
     [Fact]
     public void Flag_is_BR_wrapped_deterministic_and_seed_scoped()
     {
@@ -66,7 +70,7 @@ public class VulnerableTargetGeneratorTests
         Assert.DoesNotContain("execstack", t.Recipe.CompileFlags);       // not the Phase 1/2 executable stack
         Assert.Contains("-fstack-protector-all", t.Recipe.CompileFlags); // the canary stays (cumulative)
 
-        Assert.Equal(new[] { "gadget_pop_rdi", "gadget_pop_rsi" }, t.Recipe.GadgetSymbols);
+        Assert.Equal(ExpectedGadgetSymbols, t.Recipe.GadgetSymbols);
         Assert.Equal(2, t.Recipe.WinArgs!.Count);
 
         // the planted gadget table and the two-argument, magic-checking win() are in the source
