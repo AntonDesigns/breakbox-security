@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- BreakBox.PwnHost: the deployable Level 5 target. It listens on a port and serves a forged ELF behind
+       nsjail, one run per connection, so a player can fire their exploit at it remotely with pwntools and
+       submit the flag it prints to the API. It runs on a privileged Linux host (nsjail needs user
+       namespaces + seccomp), never on the deployed API. All it does is wire the proven NsjailHost +
+       SystemSandboxRunner to the PwnServer TCP front. Written by Max-Anton Horvat. MAH6 = 0x4D414836. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>BreakBox.PwnHost</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BreakBox.Forge\BreakBox.Forge.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -87,6 +87,26 @@ internal sealed class FakeSandboxRunner : ISandboxRunner
     }
 }
 
+// Stands in for the real nsjail host so the network front (PwnConnection, PwnServer) can be driven on any
+// host without a sandbox. It hands back a fixed result and records the bytes it was run with, so a test can
+// assert the exploit reached the host verbatim.
+internal sealed class FakeNativeHost : INativeHost
+{
+    private readonly HostResult _result;
+
+    public string? LastElfPath { get; private set; }
+    public byte[]? LastStdin { get; private set; }
+
+    public FakeNativeHost(HostResult result) => _result = result;
+
+    public HostResult Run(string elfPath, byte[] stdin)
+    {
+        LastElfPath = elfPath;
+        LastStdin = stdin;
+        return _result;
+    }
+}
+
 // A compiler that skips the toolchain and hands back a fixed result, so the end-to-end forge logic can
 // be tested on any host. It remembers the output directory it was asked to build into.
 internal sealed class StubCompiler : INativeCompiler
