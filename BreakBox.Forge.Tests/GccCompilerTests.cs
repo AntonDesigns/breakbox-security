@@ -76,6 +76,22 @@ public class GccCompilerTests
     }
 
     [Fact]
+    public void Compile_resolves_the_planted_rop_gadgets_in_order()
+    {
+        const string nm = "0000000000401000 T main\n0000000000401905 T gadget_pop_rdi\n"
+                        + "0000000000401907 T gadget_pop_rsi\n0000000000401909 T win\n";
+        var runner = Runner(ObjdumpWithFrame("50"), nm: nm);
+        using var work = new TempDir();
+        var target = VulnerableTargetGenerator.Generate("alpha", Mitigation.Nx);
+
+        var compiled = new GccCompiler(runner).Compile(target, work.Root);
+
+        Assert.Equal(0x401909UL, compiled.WinAddress);
+        Assert.Equal(new ulong[] { 0x401905, 0x401907 }, compiled.GadgetAddresses);  // in recipe order
+        Assert.Equal(80 - 8, compiled.CanaryOffset);     // the canary is still in the frame on the NX rung
+    }
+
+    [Fact]
     public void Compile_throws_when_gcc_rejects_the_source()
     {
         var runner = Runner(ObjdumpWithFrame("40"), gccExit: 1);

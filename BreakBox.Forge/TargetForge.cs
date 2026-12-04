@@ -24,13 +24,16 @@ public sealed class TargetForge
             compiled.WinAddress,
             compiled.ReturnOffset,
             compiled.CanaryOffset,
-            mitigation);
+            mitigation,
+            compiled.GadgetAddresses ?? [],
+            target.Recipe.WinArgs ?? []);
     }
 }
 
 // A finished Level 5 target: the seed, its flag, the path to the ELF, the win() address to return to,
 // the offset from the overflowed buffer to the saved return address, the offset to the canary (null
-// until a canary is armed), and which rung of the ladder was built.
+// until a canary is armed), which rung of the ladder was built, and from Phase 3 the resolved ROP gadget
+// addresses and the magic arguments win() demands.
 public sealed record ForgedTarget(
     string Seed,
     string Flag,
@@ -38,4 +41,6 @@ public sealed record ForgedTarget(
     ulong WinAddress,
     int ReturnOffset,
     int? CanaryOffset,
-    Mitigation Mitigation);
+    Mitigation Mitigation,
+    IReadOnlyList<ulong> GadgetAddresses,
+    IReadOnlyList<ulong> WinArgs);

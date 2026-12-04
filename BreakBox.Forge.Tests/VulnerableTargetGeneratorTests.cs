@@ -55,4 +55,36 @@ public class VulnerableTargetGeneratorTests
         Assert.Contains("-no-pie", recipe.CompileFlags);               // win() at a fixed address
         Assert.Contains("-static", recipe.CompileFlags);               // self-contained ELF
     }
+
+    [Fact]
+    public void Nx_rung_arms_noexecstack_plants_gadgets_and_demands_two_magic_args()
+    {
+        var t = VulnerableTargetGenerator.Generate("alpha", Mitigation.Nx);
+
+        Assert.Equal(Mitigation.Nx, t.Recipe.Mitigation);
+        Assert.Contains("noexecstack", t.Recipe.CompileFlags);           // NX on: the stack can't execute
+        Assert.DoesNotContain("execstack", t.Recipe.CompileFlags);       // not the Phase 1/2 executable stack
+        Assert.Contains("-fstack-protector-all", t.Recipe.CompileFlags); // the canary stays (cumulative)
+
+        Assert.Equal(new[] { "gadget_pop_rdi", "gadget_pop_rsi" }, t.Recipe.GadgetSymbols);
+        Assert.Equal(2, t.Recipe.WinArgs!.Count);
+
+        // the planted gadget table and the two-argument, magic-checking win() are in the source
+        Assert.Contains("gadget_pop_rdi: pop %rdi; ret", t.Code);
+        Assert.Contains("gadget_pop_rsi: pop %rsi; ret", t.Code);
+        Assert.Contains("unsigned long a, unsigned long b", t.Code);
+        Assert.Contains($"0x{t.Recipe.WinArgs![0]:x16}UL", t.Code);      // magic1 baked into win()'s check
+        Assert.Contains($"0x{t.Recipe.WinArgs![1]:x16}UL", t.Code);      // magic2
+    }
+
+    [Fact]
+    public void Magic_arguments_are_deterministic_and_seed_scoped()
+    {
+        var a = VulnerableTargetGenerator.Generate("alpha", Mitigation.Nx).Recipe.WinArgs!;
+        var again = VulnerableTargetGenerator.Generate("alpha", Mitigation.Nx).Recipe.WinArgs!;
+        var other = VulnerableTargetGenerator.Generate("bravo", Mitigation.Nx).Recipe.WinArgs!;
+
+        Assert.Equal(a, again);       // same seed, same magics
+        Assert.NotEqual(a, other);    // the magics are the seed's own secret
+    }
 }

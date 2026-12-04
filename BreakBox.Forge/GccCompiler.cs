@@ -2,6 +2,7 @@
 // Signature 0x4D414836 = "MAH6" in ASCII (my initials + semester 6). I wrote this.
 
 using System.Globalization;
+using System.Linq;
 using System.Text.RegularExpressions;
 
 namespace BreakBox.Forge;
@@ -35,7 +36,8 @@ public sealed partial class GccCompiler : INativeCompiler
         if (gcc.ExitCode != 0)
             throw new InvalidOperationException($"gcc failed ({gcc.ExitCode}): {gcc.StdErr}");
 
-        var winAddress = ReadSymbolAddress(elfPath, target.Recipe.WinSymbol);
+        var symbols = ReadSymbols(elfPath);
+        var winAddress = Resolve(symbols, target.Recipe.WinSymbol, elfPath);
 
         // The frame is laid out buf .. [canary] .. saved rbp .. return address. gcc puts the single
         // buffer at the bottom of the frame (rbp - framesize) and, with a canary, stores it at rbp-8.
@@ -45,25 +47,36 @@ public sealed partial class GccCompiler : INativeCompiler
         var returnOffset = frameSize + 8;
         int? canaryOffset = target.Recipe.Mitigation >= Mitigation.Canary ? frameSize - 8 : null;
 
-        return new CompiledTarget(elfPath, winAddress, returnOffset, canaryOffset);
+        // From Phase 3, resolve the planted ROP gadgets in the order the recipe named them.
+        var gadgets = (target.Recipe.GadgetSymbols ?? [])
+            .Select(symbol => Resolve(symbols, symbol, elfPath))
+            .ToList();
+
+        return new CompiledTarget(elfPath, winAddress, returnOffset, canaryOffset, gadgets);
     }
 
-    // nm prints "<hex addr> T win" for a defined function symbol; pull the address for the one we want.
-    private ulong ReadSymbolAddress(string elfPath, string symbol)
+    // nm prints "<hex addr> T <name>" for each defined symbol; read them all once into a map.
+    private Dictionary<string, ulong> ReadSymbols(string elfPath)
     {
         var nm = _runner.Run("nm", [elfPath]);
         if (nm.ExitCode != 0)
             throw new InvalidOperationException($"nm failed ({nm.ExitCode}): {nm.StdErr}");
 
+        var map = new Dictionary<string, ulong>(StringComparer.Ordinal);
         foreach (var line in nm.StdOut.Split('\n'))
         {
             var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length == 3 && parts[2] == symbol)
-                return ulong.Parse(parts[0], NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+            if (parts.Length == 3)
+                map[parts[2]] = ulong.Parse(parts[0], NumberStyles.HexNumber, CultureInfo.InvariantCulture);
         }
 
-        throw new InvalidOperationException($"symbol '{symbol}' not found in {elfPath}");
+        return map;
     }
+
+    private static ulong Resolve(Dictionary<string, ulong> symbols, string symbol, string elfPath) =>
+        symbols.TryGetValue(symbol, out var address)
+            ? address
+            : throw new InvalidOperationException($"symbol '{symbol}' not found in {elfPath}");
 
     // objdump disassembles the binary; inside the vuln() block the prologue reserves the frame with a
     // single "sub $0xNN,%rsp". That immediate is the frame size, which is exactly the distance from the

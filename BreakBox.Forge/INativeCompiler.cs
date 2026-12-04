@@ -15,9 +15,12 @@ public interface INativeCompiler
 // What the compiler hands back, read from the REAL binary, not guessed: where the ELF landed, the
 // address of win() (the prize), the distance from the overflowed buffer to the saved return address,
 // and, when a canary is armed, the distance from the buffer to the canary that the exploit must leak
-// and replay. CanaryOffset is null when no canary is in the frame.
+// and replay. CanaryOffset is null when no canary is in the frame. From Phase 3 up, GadgetAddresses are
+// the resolved addresses of the planted ROP gadgets, in the order the recipe named them; it is empty on
+// the lower rungs.
 public sealed record CompiledTarget(
     string ElfPath,
     ulong WinAddress,
     int ReturnOffset,
-    int? CanaryOffset);
+    int? CanaryOffset,
+    IReadOnlyList<ulong>? GadgetAddresses = null);

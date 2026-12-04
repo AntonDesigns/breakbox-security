@@ -19,13 +19,21 @@ public enum Mitigation
 // the overflowing read, which function is the bug and which is the prize, the rung being armed, and the
 // exact compiler flags. The stack OFFSETS are deliberately NOT here: they depend on how the compiler
 // lays out the frame, so the compiler reads them back out of the real binary (see CompiledTarget).
+//
+// GadgetSymbols and WinArgs appear from Phase 3 up. When NX forces a ROP exploit, the generator plants a
+// small gadget table (pop rdi; ret and pop rsi; ret) at named symbols so every per-seed binary is
+// solvable by the same chain, and win() only reveals the flag when called with two per-seed magic
+// arguments. The compiler resolves the gadget symbols to real addresses; the magic values are known at
+// generation time. Both are empty for the lower rungs.
 public sealed record ForgeRecipe(
     int BufferSize,
     int ReadSize,
     string WinSymbol,
     string VulnSymbol,
     Mitigation Mitigation,
-    IReadOnlyList<string> CompileFlags);
+    IReadOnlyList<string> CompileFlags,
+    IReadOnlyList<string>? GadgetSymbols = null,
+    IReadOnlyList<ulong>? WinArgs = null);
 
 // A generated target before it is compiled: the seed it came from, that seed's flag, the vulnerable C
 // source, and the recipe to build and attack it.
