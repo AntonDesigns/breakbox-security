@@ -18,15 +18,33 @@ public static class VulnerableTargetGenerator
     private const string VulnSymbol = "vuln";
     private static readonly string[] RopGadgetSymbols = ["gadget_pop_rdi", "gadget_pop_rsi"];
 
-    public static VulnerableTarget Generate(string seed, Mitigation mitigation = Mitigation.None)
+    // The study copy's flag body: a fixed marker exactly as wide as the 16 hex digits of a real flag, so
+    // the placeholder flag "BR{studyplaceholder}" is the same length as a real one and the compiled binary
+    // is byte-identical except for those bytes.
+    private const string PlaceholderBody = "studyplaceholder";
+
+    public static VulnerableTarget Generate(string seed, Mitigation mitigation = Mitigation.None) =>
+        Build(seed, mitigation, FlagFor(seed));
+
+    // The copy a player downloads to develop their exploit offline. It is byte-for-byte the real target
+    // except the flag string, which becomes a fixed-length placeholder, so `strings` on the download
+    // reveals nothing: the real flag lives only in the hosted instance. The placeholder is the same length
+    // as the real flag, which keeps the layout - and therefore every address and offset the exploit
+    // depends on - identical, so an exploit built against the study copy lands on the hosted one unchanged.
+    // The per-seed magic arguments are KEPT (they are the puzzle the player reverses, not the secret proof).
+    public static VulnerableTarget GenerateStudyCopy(string seed, Mitigation mitigation = Mitigation.None) =>
+        Build(seed, mitigation, PlaceholderFlag());
+
+    private static VulnerableTarget Build(string seed, Mitigation mitigation, string flag)
     {
-        var flag = FlagFor(seed);
         var winArgs = mitigation >= Mitigation.Nx ? MagicsFor(seed) : null;
         var gadgets = mitigation >= Mitigation.Nx ? RopGadgetSymbols : null;
         var recipe = new ForgeRecipe(
             BufferSize, ReadSize, WinSymbol, VulnSymbol, mitigation, FlagsFor(mitigation), gadgets, winArgs);
         return new VulnerableTarget(seed, flag, BuildCode(flag, recipe), recipe);
     }
+
+    private static string PlaceholderFlag() => $"BR{{{PlaceholderBody}}}";
 
     // The flag is a stable 16 hex digits of the seed's SHA-256, wrapped BR{...}: same seed, same flag;
     // a different seed, a different flag, so no two downloads ever share an answer.

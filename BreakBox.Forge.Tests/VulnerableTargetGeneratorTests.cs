@@ -107,4 +107,26 @@ public class VulnerableTargetGeneratorTests
         Assert.Contains("gadget_pop_rdi: pop %rdi; ret", t.Code);        // gadgets still planted for the ROP
         Assert.Equal(2, t.Recipe.WinArgs!.Count);
     }
+
+    [Fact]
+    public void Study_copy_hides_the_real_flag_but_keeps_the_exploit_identical()
+    {
+        var real = VulnerableTargetGenerator.Generate("alpha", Mitigation.Nx);
+        var study = VulnerableTargetGenerator.GenerateStudyCopy("alpha", Mitigation.Nx);
+
+        // the real flag never appears in the study source, so `strings` on the download reveals nothing;
+        // the placeholder is the same length, which keeps the compiled layout byte-identical
+        Assert.DoesNotContain(real.Flag, study.Code, StringComparison.Ordinal);
+        Assert.NotEqual(real.Flag, study.Flag);
+        Assert.Equal(real.Flag.Length, study.Flag.Length);
+
+        // everything the exploit depends on is unchanged: the recipe, the seed, and - crucially - the
+        // per-seed magic arguments, because those are the puzzle the player reverses, not the secret proof
+        Assert.Equal(real.Seed, study.Seed);
+        Assert.Equal(real.Recipe.Mitigation, study.Recipe.Mitigation);
+        Assert.Equal(real.Recipe.BufferSize, study.Recipe.BufferSize);
+        Assert.Equal(real.Recipe.CompileFlags, study.Recipe.CompileFlags);
+        Assert.Equal(real.Recipe.WinArgs, study.Recipe.WinArgs);
+        Assert.Contains($"0x{real.Recipe.WinArgs![0]:x16}UL", study.Code);   // the real magics are still baked in
+    }
 }
