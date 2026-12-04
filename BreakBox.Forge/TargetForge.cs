@@ -26,14 +26,17 @@ public sealed class TargetForge
             compiled.CanaryOffset,
             mitigation,
             compiled.GadgetAddresses ?? [],
-            target.Recipe.WinArgs ?? []);
+            target.Recipe.WinArgs ?? [],
+            compiled.MainReturnOffset);
     }
 }
 
 // A finished Level 5 target: the seed, its flag, the path to the ELF, the win() address to return to,
 // the offset from the overflowed buffer to the saved return address, the offset to the canary (null
 // until a canary is armed), which rung of the ladder was built, and from Phase 3 the resolved ROP gadget
-// addresses and the magic arguments win() demands.
+// addresses and the magic arguments win() demands. On the PIE rung (Phase 4) WinAddress and
+// GadgetAddresses are image offsets and MainReturnOffset is set, so the exploit can leak the base and
+// turn them into runtime addresses; MainReturnOffset is null on the lower rungs.
 public sealed record ForgedTarget(
     string Seed,
     string Flag,
@@ -43,4 +46,5 @@ public sealed record ForgedTarget(
     int? CanaryOffset,
     Mitigation Mitigation,
     IReadOnlyList<ulong> GadgetAddresses,
-    IReadOnlyList<ulong> WinArgs);
+    IReadOnlyList<ulong> WinArgs,
+    int? MainReturnOffset = null);

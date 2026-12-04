@@ -52,6 +52,9 @@ public static class VulnerableTargetGenerator
         Mitigation.None => ["-O0", "-fno-stack-protector", "-z", "execstack", "-no-pie", "-static"],
         Mitigation.Canary => ["-O0", "-fstack-protector-all", "-z", "execstack", "-no-pie", "-static"],
         Mitigation.Nx => ["-O0", "-fstack-protector-all", "-z", "noexecstack", "-no-pie", "-static"],
+        // -static-pie builds a self-contained but position-independent image, so ASLR randomises every
+        // address each run on top of the canary and NX.
+        Mitigation.AslrPie => ["-O0", "-fstack-protector-all", "-z", "noexecstack", "-static-pie", "-fPIE"],
         _ => throw new NotSupportedException($"mitigation rung {mitigation} is not built yet"),
     };
 
@@ -60,6 +63,7 @@ public static class VulnerableTargetGenerator
         Mitigation.None => BuildPlainCode(flag, recipe),
         Mitigation.Canary => BuildCanaryCode(flag, recipe),
         Mitigation.Nx => BuildNxCode(flag, recipe),
+        Mitigation.AslrPie => BuildAslrPieCode(flag, recipe),
         _ => throw new NotSupportedException($"mitigation rung {recipe.Mitigation} is not built yet"),
     };
 
@@ -132,6 +136,45 @@ public static class VulnerableTargetGenerator
             read(0, buf, {{recipe.ReadSize}});
             printf("%s", buf);
             fflush(stdout);
+            read(0, buf, {{recipe.ReadSize}});
+        }
+
+        int main(void) { setvbuf(stdout, 0, _IONBF, 0); {{recipe.VulnSymbol}}(); return 0; }
+
+        """;
+    }
+
+    // Phase 4: canary, NX, and now PIE with ASLR, so every address is randomised each run and nothing
+    // can be hardcoded. The leak primitive changes to a fixed-length over-read, write(1, buf, N), which
+    // (unlike printf("%s")) dumps a known window of the live stack in one shot regardless of null bytes,
+    // so it hands back BOTH the canary and a saved return address. From that return the exploit recovers
+    // the image base, turns win() and the gadget offsets into runtime addresses, and only then fires the
+    // ROP chain. Leak -> compute -> ROP against a fully hardened binary.
+    private static string BuildAslrPieCode(string flag, ForgeRecipe recipe)
+    {
+        var magic1 = recipe.WinArgs![0];
+        var magic2 = recipe.WinArgs![1];
+        return $$"""
+        #include <unistd.h>
+        #include <stdio.h>
+
+        __asm__(
+        ".text\n"
+        ".globl gadget_pop_rdi\n"
+        "gadget_pop_rdi: pop %rdi; ret\n"
+        ".globl gadget_pop_rsi\n"
+        "gadget_pop_rsi: pop %rsi; ret\n"
+        );
+
+        void {{recipe.WinSymbol}}(unsigned long a, unsigned long b) {
+            if (a == 0x{{magic1:x16}}UL && b == 0x{{magic2:x16}}UL) { write(1, "{{flag}}\n", {{flag.Length + 1}}); _exit(0); }
+            _exit(2);
+        }
+
+        void {{recipe.VulnSymbol}}(void) {
+            char buf[{{recipe.BufferSize}}];
+            read(0, buf, {{recipe.ReadSize}});
+            write(1, buf, {{recipe.ReadSize}});
             read(0, buf, {{recipe.ReadSize}});
         }
 

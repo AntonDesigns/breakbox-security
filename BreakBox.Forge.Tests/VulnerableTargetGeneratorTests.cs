@@ -87,4 +87,24 @@ public class VulnerableTargetGeneratorTests
         Assert.Equal(a, again);       // same seed, same magics
         Assert.NotEqual(a, other);    // the magics are the seed's own secret
     }
+
+    [Fact]
+    public void AslrPie_rung_builds_static_pie_and_leaks_with_a_fixed_length_write()
+    {
+        var t = VulnerableTargetGenerator.Generate("alpha", Mitigation.AslrPie);
+
+        Assert.Equal(Mitigation.AslrPie, t.Recipe.Mitigation);
+        Assert.Contains("-static-pie", t.Recipe.CompileFlags);           // position-independent image
+        Assert.Contains("-fPIE", t.Recipe.CompileFlags);
+        Assert.DoesNotContain("-no-pie", t.Recipe.CompileFlags);
+        Assert.Contains("noexecstack", t.Recipe.CompileFlags);           // NX still on
+        Assert.Contains("-fstack-protector-all", t.Recipe.CompileFlags); // canary still on
+
+        // the leak is now a fixed-length over-read, not the printf("%s") canary trick, so it hands back a
+        // saved return address (to defeat PIE) as well as the canary
+        Assert.Contains($"write(1, buf, {t.Recipe.ReadSize})", t.Code);
+        Assert.DoesNotContain("printf", t.Code);
+        Assert.Contains("gadget_pop_rdi: pop %rdi; ret", t.Code);        // gadgets still planted for the ROP
+        Assert.Equal(2, t.Recipe.WinArgs!.Count);
+    }
 }

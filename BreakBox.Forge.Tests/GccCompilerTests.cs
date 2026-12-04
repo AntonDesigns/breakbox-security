@@ -92,6 +92,36 @@ public class GccCompilerTests
     }
 
     [Fact]
+    public void Compile_reads_the_main_return_offset_for_a_pie_target()
+    {
+        const string objdump = """
+
+            000000000000168a <main>:
+              168a:  endbr64
+              168e:  call   1943 <vuln>
+              1693:  mov    $0x0,%eax
+              1698:  ret
+
+            0000000000001943 <vuln>:
+              1943:  endbr64
+              1947:  push   %rbp
+              194b:  sub    $0x50,%rsp
+              19ca:  ret
+            """;
+        const string nm = "000000000000168a T main\n0000000000001905 T gadget_pop_rdi\n"
+                        + "0000000000001907 T gadget_pop_rsi\n0000000000001909 T win\n";
+        var runner = Runner(objdump, nm: nm);
+        using var work = new TempDir();
+        var target = VulnerableTargetGenerator.Generate("alpha", Mitigation.AslrPie);
+
+        var compiled = new GccCompiler(runner).Compile(target, work.Root);
+
+        Assert.Equal(0x1693, compiled.MainReturnOffset);             // the instruction after "call vuln"
+        Assert.Equal(80 + 8, compiled.ReturnOffset);
+        Assert.Equal(new ulong[] { 0x1905, 0x1907 }, compiled.GadgetAddresses);
+    }
+
+    [Fact]
     public void Compile_throws_when_gcc_rejects_the_source()
     {
         var runner = Runner(ObjdumpWithFrame("40"), gccExit: 1);
