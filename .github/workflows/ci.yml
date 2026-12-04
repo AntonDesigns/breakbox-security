@@ -55,6 +55,26 @@ jobs:
       - name: Build and run the native target forge (real gcc exploit proofs)
         run: dotnet test BreakBox.Forge.Tests/BreakBox.Forge.Tests.csproj -c Release
 
+  # Publishes the Level 5 study-copy pool: ubuntu runs the forge CLI (gcc present) to compile the per-seed
+  # STUDY ELFs the API hands out (placeholder flag inside) plus a manifest of real-flag hashes, then
+  # uploads the pool as an artifact. This is where the toolchain runs; the deployed API only ever serves
+  # the finished bytes and checks a hash, so gcc never touches it. Nothing is deployed here - WHERE the
+  # pool is served from is the deferred deploy decision; this just produces the canonical, reproducible
+  # artifact. Same no-token, not-gated footing as forge-native (pulls only from nuget.org).
+  publish-pool:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - name: Build the Level 5 study-copy pool (ret2win rung)
+        run: dotnet run --project BreakBox.Forge.Cli -c Release -- pool 8 None
+      - uses: actions/upload-artifact@v4
+        with:
+          name: level5-study-pool
+          path: pool/
+
   build-test:
     if: ${{ vars.PACKAGES_READY == 'true' }}
     runs-on: windows-latest
