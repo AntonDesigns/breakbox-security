@@ -32,11 +32,19 @@ jobs:
           ./gitleaks detect --source . --redact --no-banner
 
   # The Level 5 Overflow forge proves itself here. ubuntu-latest ships gcc + binutils, so the native
-  # ret2win tests actually RUN (not skip) and show the real exploit landing: a generated Linux ELF, the
-  # exact overflow payload, and the seed's flag printed only when the return address is overwritten with
-  # &win. BreakBox.Forge + its tests pull only from nuget.org (no BreakBox.Core/Generator), so unlike the
-  # Studio jobs this needs no GitHub Packages token and is NOT gated on PACKAGES_READY. On the Windows
-  # jobs these same tests skip (the flags are Linux-ELF only); this leg is where the proof happens.
+  # exploit tests actually RUN (not skip) and show the real exploits landing across the whole mitigation
+  # ladder: a generated Linux ELF, the exact payload, and the seed's flag printed only when the exploit
+  # works (ret2win, then canary leak-and-replay, then NX ROP, then ASLR+PIE leak-compute-ROP). The
+  # sandbox runner proof (SystemSandboxRunner: byte-exact stdin/stdout, wall-clock kill) also runs here
+  # against /bin/cat and /bin/sleep. BreakBox.Forge + its tests pull only from nuget.org (no
+  # BreakBox.Core/Generator), so unlike the Studio jobs this needs no GitHub Packages token and is NOT
+  # gated on PACKAGES_READY. On the Windows jobs these same tests skip (the flags are Linux-ELF only);
+  # this leg is where the proof happens.
+  #
+  # The nsjail host proof (NsjailHostIntegrationTests) needs the nsjail binary, which is not preinstalled
+  # on the runner, so it SKIPS here (the host's argv and wiring are still unit-tested on every leg by
+  # NsjailHostTests). The full sandbox proof is reproducible in WSL; wiring nsjail into this runner is a
+  # follow-up, once unprivileged user namespaces are confirmed to work on the GitHub image.
   forge-native:
     runs-on: ubuntu-latest
     steps:
@@ -44,7 +52,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '9.0.x'
-      - name: Build and run the native target forge (real gcc ret2win proof)
+      - name: Build and run the native target forge (real gcc exploit proofs)
         run: dotnet test BreakBox.Forge.Tests/BreakBox.Forge.Tests.csproj -c Release
 
   build-test:

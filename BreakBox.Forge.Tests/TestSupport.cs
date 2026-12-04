@@ -67,6 +67,26 @@ internal sealed class FakeProcessRunner : IProcessRunner
     }
 }
 
+// Stands in for the real sandbox runner so the host's logic (the nsjail argv it builds, how it forwards
+// stdin and maps the outcome) can be driven on any host without nsjail. It records the one call so a test
+// can assert on what nsjail was asked to do.
+internal sealed class FakeSandboxRunner : ISandboxRunner
+{
+    private readonly SandboxOutcome _outcome;
+
+    public (string File, List<string> Args, byte[] Stdin)? LastCall { get; private set; }
+    public int LastWallClockMs { get; private set; }
+
+    public FakeSandboxRunner(SandboxOutcome outcome) => _outcome = outcome;
+
+    public SandboxOutcome Run(string file, IReadOnlyList<string> args, byte[] stdin, int wallClockMs)
+    {
+        LastCall = (file, args.ToList(), stdin);
+        LastWallClockMs = wallClockMs;
+        return _outcome;
+    }
+}
+
 // A compiler that skips the toolchain and hands back a fixed result, so the end-to-end forge logic can
 // be tested on any host. It remembers the output directory it was asked to build into.
 internal sealed class StubCompiler : INativeCompiler
