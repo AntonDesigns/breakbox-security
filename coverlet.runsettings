@@ -4,14 +4,15 @@
      reads (sonar.cs.opencover.reportsPaths). MAH6 = 0x4D414836.
      The Avalonia entry point (Program.cs) and the UI code-behind (App.axaml.cs, MainWindow.axaml.cs)
      are composition and view wiring, not unit-tested; the engines (Peek, Keygen, Flip) are the logic
-     that carries the coverage. -->
+     that carries the coverage. Source-generated files (*.g.cs, e.g. the [GeneratedRegex] partial) are
+     machine-written, not my code to test, so they stay out of the coverage denominator too. -->
 <RunSettings>
   <DataCollectionRunSettings>
     <DataCollectors>
       <DataCollector friendlyName="XPlat Code Coverage">
         <Configuration>
           <Format>opencover</Format>
-          <ExcludeByFile>**/Program.cs,**/App.axaml.cs,**/MainWindow.axaml.cs</ExcludeByFile>
+          <ExcludeByFile>**/Program.cs,**/App.axaml.cs,**/MainWindow.axaml.cs,**/*.g.cs</ExcludeByFile>
         </Configuration>
       </DataCollector>
     </DataCollectors>
